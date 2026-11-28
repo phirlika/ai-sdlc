@@ -1,0 +1,21 @@
+# Secrets and per-role settings (only the examples are committed)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Local runtime state: audit anchor, kill-switch file, process registry
+.state/
+
+# Per-machine Claude Code settings
+.claude/settings.local.json
+
+# Python and tools
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# macOS
+.DS_Store
