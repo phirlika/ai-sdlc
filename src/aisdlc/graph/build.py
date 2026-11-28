@@ -6,7 +6,8 @@ so a stale or lost checkpoint can waste work but cannot change a run. The graph 
 waiting, parked or final state; a decision gets a new job on the same thread, with no
 `interrupt()`.
 
-Anything a node raises reaches the caller: this module parks and retries nothing.
+Anything a node raises reaches the caller: this module parks and retries nothing. A step's
+attempts, retries and parks belong to `perform_step`.
 """
 
 from __future__ import annotations
@@ -34,8 +35,9 @@ from aisdlc.graph import versions
 
 # (script, state) -> the step to run, named "module:function".
 StepRef = Callable[[str, str], str]
-# Runs one step and returns its checked result (`StepHost.run`).
-RunStep = Callable[[str, RunSnapshot], StepResult]
+# Runs the named step for this snapshot and commits what comes of it
+# (`StepAttempts.perform`).
+PerformStep = Callable[[str, RunSnapshot], None]
 
 # Where a recorded decision takes a waiting run. The model has no say in this.
 _DECIDED = {(state, decision): target
@@ -88,7 +90,7 @@ def _read_run(conn: Connection, run_id: int) -> dict:
 
 def build_graph(conn: Connection, ctx: CommitContext, claim: JobClaim, *,
                 checkpointer: PostgresSaver, step_ref: StepRef,
-                run_step: RunStep) -> CompiledStateGraph:
+                perform_step: PerformStep) -> CompiledStateGraph:
 
     def choose(state: _State) -> str:
         run = _read_run(conn, state["run_id"])
@@ -116,10 +118,11 @@ def build_graph(conn: Connection, ctx: CommitContext, claim: JobClaim, *,
             gate = transitions.WAITING.get(name)
             if gate:
                 made = blockers.decision(conn, run["id"], gate)
-                result = StepResult(next_state=_DECIDED[name, made])
+                # No step runs, so there is no attempt to record.
+                commit_step(conn, ctx, claim, snapshot,
+                            StepResult(next_state=_DECIDED[name, made]), node=name)
             else:
-                result = run_step(step_ref(run["script"], name), snapshot)
-            commit_step(conn, ctx, claim, snapshot, result, node=name)
+                perform_step(step_ref(run["script"], name), snapshot)
             failpoints.hit("after_step_commit")
             return {}
 
@@ -134,14 +137,15 @@ def build_graph(conn: Connection, ctx: CommitContext, claim: JobClaim, *,
 
 
 def advance(conn: Connection, ctx: CommitContext, claim: JobClaim, *,
-            checkpointer: PostgresSaver, step_ref: StepRef, run_step: RunStep) -> None:
+            checkpointer: PostgresSaver, step_ref: StepRef,
+            perform_step: PerformStep) -> None:
     """Run the claimed run's steps until it waits, parks or ends.
 
     Raises `versions.FormatRefused` before any step if saved state must not be read,
-    `CommitRefused` if a commit is refused, and whatever `run_step` raises.
+    `CommitRefused` if a commit is refused, and whatever `perform_step` raises.
     """
     graph = build_graph(conn, ctx, claim, checkpointer=checkpointer, step_ref=step_ref,
-                        run_step=run_step)
+                        perform_step=perform_step)
     _read_run(conn, claim.run_id)
     check_checkpoint(checkpointer, claim.run_id)
     # LangSmith can be switched on from the environment, and it sends to another host.

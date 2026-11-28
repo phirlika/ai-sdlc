@@ -15,7 +15,7 @@ from langsmith.utils import tracing_is_enabled
 
 from aisdlc.approvals import decisions
 from aisdlc.core import failpoints, owner_actions
-from aisdlc.core.commit import CommitRefused
+from aisdlc.core.commit import CommitRefused, commit_step
 from aisdlc.core.types import ApprovalRequest, BlockerSpec, RunSnapshot, StepResult
 from aisdlc.graph import build, versions
 from aisdlc.runner.host import StepHost
@@ -67,6 +67,15 @@ def step_ref(script: str, state: str) -> str:
     return f"script-{script}:{state}"
 
 
+def unrecorded(conn, flows, claim, run_step):
+    """Runs and commits a step with no attempt rows: `StepAttempts` has its own tests."""
+    def perform(ref, snapshot):
+        commit_step(conn, flows.ctx("worker"), claim, snapshot, run_step(ref, snapshot),
+                    node=snapshot.state)
+
+    return perform
+
+
 @pytest.fixture
 def saver(open_connection):
     return build.open_checkpointer(open_connection("host"))
@@ -74,8 +83,9 @@ def saver(open_connection):
 
 @pytest.fixture
 def graph_parts(host, flows, saver):
-    def parts(steps, **replaced):
-        return {"checkpointer": saver, "step_ref": step_ref, "run_step": steps} | replaced
+    def parts(claim, steps, **replaced):
+        return {"checkpointer": saver, "step_ref": step_ref,
+                "perform_step": unrecorded(host, flows, claim, steps)} | replaced
 
     return parts
 
@@ -83,7 +93,8 @@ def graph_parts(host, flows, saver):
 @pytest.fixture
 def advance(host, flows, graph_parts):
     def go(claim, steps, **replaced):
-        build.advance(host, flows.ctx("worker"), claim, **graph_parts(steps, **replaced))
+        build.advance(host, flows.ctx("worker"), claim,
+                      **graph_parts(claim, steps, **replaced))
 
     return go
 
@@ -197,7 +208,7 @@ def test_merged_goes_on_to_release_only_when_release_is_enabled(host, flows, adv
 def test_a_decision_made_just_after_the_wait_starts_is_left_for_the_next_job(
         flows, advance, decide, monkeypatch):
     run_id = flows.new_run()
-    real = build.commit_step
+    real = commit_step  # `unrecorded` commits the steps
 
     def commit_then_approve(*args, **kwargs):
         after = real(*args, **kwargs)
@@ -205,7 +216,7 @@ def test_a_decision_made_just_after_the_wait_starts_is_left_for_the_next_job(
             decide(run_id, "plan", "f1")
         return after
 
-    monkeypatch.setattr(build, "commit_step", commit_then_approve)
+    monkeypatch.setattr(sys.modules[__name__], "commit_step", commit_then_approve)
     advance(flows.claim(run_id), Steps(TO_PLAN))
     assert flows.run(run_id)["state"] == "awaiting_plan_approval"
     assert [j["status"] for j in flows.open_jobs(run_id)] == ["queued"]
@@ -275,7 +286,7 @@ def test_a_replayed_node_reuses_the_committed_step(host, flows, graph_parts, mon
     monkeypatch.setenv("AISDLC_TEST_MODE", "1")
     monkeypatch.setenv("AISDLC_FAILPOINT", "raise:after_step_commit")
     steps = Steps(TO_PLAN)
-    graph = build.build_graph(host, flows.ctx("worker"), claim, **graph_parts(steps))
+    graph = build.build_graph(host, flows.ctx("worker"), claim, **graph_parts(claim, steps))
     with pytest.raises(failpoints.FailpointHit):
         graph.invoke(build.first_input(run_id), build.config_for(run_id), durability="sync")
     assert (steps.ran, flows.run(run_id)["state"]) == (["received"], "triaging")
@@ -293,7 +304,7 @@ def test_a_replayed_node_does_not_rerun_a_step_that_stayed_in_its_state(host, fl
     monkeypatch.setenv("AISDLC_TEST_MODE", "1")
     monkeypatch.setenv("AISDLC_FAILPOINT", "raise:after_step_commit")
     steps = Steps(TO_PLAN | {"received": [StepResult(), StepResult(next_state="triaging")]})
-    graph = build.build_graph(host, flows.ctx("worker"), claim, **graph_parts(steps))
+    graph = build.build_graph(host, flows.ctx("worker"), claim, **graph_parts(claim, steps))
     with pytest.raises(failpoints.FailpointHit):
         graph.invoke(build.first_input(run_id), build.config_for(run_id), durability="sync")
     monkeypatch.delenv("AISDLC_FAILPOINT")
@@ -469,13 +480,17 @@ def test_resume_is_refused_until_the_checkpoint_can_be_read(admin, owner, saver,
 
 # --- the real step runner -----------------------------------------------------------------
 
-def test_the_graph_runs_each_step_in_a_real_step_runner(flows, advance, state_dir, switch):
+def test_the_graph_runs_each_step_in_a_real_step_runner(host, flows, advance, state_dir,
+                                                        switch):
     step_host = StepHost(Registry(state_dir), owner="executor-test",
                          command=[sys.executable, "-c", CHILD, str(ROOT)],
                          check_switch=switch.file_state)
     run_id = flows.new_run()
-    advance(flows.claim(run_id), None,
+    claim = flows.claim(run_id)
+    advance(claim, None,
             step_ref=lambda script, state: "tests.runner_steps:walks_to_plan_review",
-            run_step=lambda ref, snapshot: step_host.run(ref, snapshot, refuse_all))
+            perform_step=unrecorded(
+                host, flows, claim,
+                lambda ref, snapshot: step_host.run(ref, snapshot, refuse_all)))
     assert flows.run(run_id)["state"] == "awaiting_plan_approval"
     assert [a["fingerprint"] for a in flows.rows("approval", run_id)] == ["f1"]

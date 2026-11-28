@@ -17,6 +17,8 @@ from aisdlc.queue.claim import claim_next
 from aisdlc.queue.intake import submit
 from aisdlc.runner.host import StepHost
 from aisdlc.safety.registry import Registry
+from aisdlc.safety.watchdog import Watchdog
+from aisdlc.worker import attempts
 from tests.integration.test_step_runner import refuse_all
 
 pytestmark = pytest.mark.integration
@@ -42,6 +44,9 @@ def drive(host, owner, flows, switch, state_dir, open_connection):
     step_host = StepHost(Registry(state_dir), owner="executor-test",
                          check_switch=switch.file_state)
     saver = build.open_checkpointer(open_connection("host"))
+    watchdog = Watchdog(Registry(state_dir), "executor-test",
+                        time_limit=flows.limits.step_time_limit_seconds,
+                        interval=flows.limits.watchdog_interval_seconds)
 
     def go(name: str, rejects=frozenset()):
         run_id = submit(host, flows.ctx("intake"), item=f"fake-{name}-{len(rejects)}",
@@ -54,10 +59,7 @@ def drive(host, owner, flows, switch, state_dir, open_connection):
             if after != before:
                 moves.append((before, after))
 
-        def run_step(ref, snapshot):
-            return step_host.run(ref, snapshot, refuse_all)
-
-        real = build.commit_step
+        real = attempts.commit_step
 
         def commit(conn, ctx, claim, snapshot, result, **kwargs):
             after = real(conn, ctx, claim, snapshot, result, **kwargs)
@@ -66,7 +68,9 @@ def drive(host, owner, flows, switch, state_dir, open_connection):
             return after
 
         with pytest.MonkeyPatch.context() as patch:
+            # Steps are committed by their attempts, decisions by the graph.
             patch.setattr(build, "commit_step", commit)
+            patch.setattr(attempts, "commit_step", commit)
             for _ in range(40):
                 run = flows.run(run_id)
                 if run["is_final"]:
@@ -90,8 +94,12 @@ def drive(host, owner, flows, switch, state_dir, open_connection):
                            fingerprint=waiting["fingerprint"], approver="ada", **extra)
                 claim = claim_next(host, switch, flows.limits, "w1")
                 assert claim is not None and claim.run_id == run_id
+                performer = attempts.StepAttempts(
+                    host, flows.ctx("worker"), claim, limits=flows.limits,
+                    run_step=step_host.run, handle=refuse_all, watchdog=watchdog,
+                    connect=lambda: open_connection("host"))
                 build.advance(host, flows.ctx("worker"), claim, checkpointer=saver,
-                              step_ref=steps.step_ref, run_step=run_step)
+                              step_ref=steps.step_ref, perform_step=performer.perform)
         raise AssertionError(f"{name} did not end: {flows.run(run_id)['state']}")
 
     return go

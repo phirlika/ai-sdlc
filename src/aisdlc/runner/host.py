@@ -75,7 +75,7 @@ class StepHost:
         result.
 
         Raises StepFailed, StartRefused or whatever `handle` raises. There is no time limit
-        here: the caller's watchdog ends a slow runner, which then shows as a crash.
+        here: `safety.watchdog` ends a slow runner, which then shows as a crash.
         """
         with tempfile.TemporaryDirectory(prefix="aisdlc-step-") as directory:
             environment = {k: os.environ[k] for k in _PASSED_VARIABLES if k in os.environ}

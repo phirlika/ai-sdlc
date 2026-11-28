@@ -106,3 +106,15 @@ def walks_to_plan_review(snapshot, context):
               "planning": "awaiting_plan_approval"}[snapshot.state]
     request = ApprovalRequest("plan", "f1") if target == "awaiting_plan_approval" else None
     return StepResult(next_state=target, approval_request=request)
+
+
+def sleeps(snapshot, context):
+    time.sleep(60)
+
+
+def jumps_to_merged(snapshot, context):
+    return StepResult(next_state="merged")
+
+
+def reads_once(snapshot, context):
+    return StepResult(output=context.read_artifact("slow"))

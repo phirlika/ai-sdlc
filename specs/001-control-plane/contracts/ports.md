@@ -44,8 +44,9 @@ supervisor (`aisdlc dispatcher`) -> executor (delivery, timers)
   never skipped silently: `kill on` reports an incomplete shutdown.
 - Each executor has a watchdog that checks the switch every 1 s. If it is active while work is
   in progress, the watchdog kills the runner group and exits the executor, which also drops
-  any model call in flight. A restarted executor waits, claiming and sending nothing, until
-  the switch is clear, then continues without manual restart.
+  any model call in flight. After the exit, the supervisor starts no new executor while the
+  switch is active or cannot be checked. It keeps trying and needs no manual restart. A running
+  executor with no work waits, claiming and sending nothing, while the switch is active.
 - `kill on` also force-kills every registered process itself, so a frozen one cannot survive.
   It rescans until no live entry remains or its time limit passes. It needs no database.
 
@@ -54,13 +55,13 @@ See FR-025 for what this does not isolate.
 ## Step failures (FR-026)
 
 The executor records a `step_attempt`, starts the runner and enforces the 15-minute limit
-(configurable) with the watchdog.
+(configurable) with the watchdog. The limit covers running the step, not saving its result.
 
 | Event | Attempt | Then |
 |---|---|---|
 | Result committed | succeeded | continue |
 | Runner crash, invalid message or result, refused request, disallowed move | failed | end runner; retry or park |
-| Time limit, including time inside a model or tool call | failed | end runner; if a call is in flight, record, then exit the executor to drop it |
+| Time limit, including time inside a model or tool call | failed | end runner; if a call is in flight, record, then exit the executor to drop it. Also record and exit if the executor is not back 10 s after the runner is ended |
 | Provider error other than throttling | failed | end runner; retry or park |
 | Unknown price or model, unchecked real model, token bound breached | failed | end runner; park now with step_failure |
 | Cap would be exceeded | abandoned | end runner; stop the run (FR-019) |
@@ -72,7 +73,9 @@ The executor records a `step_attempt`, starts the runner and enforces the 15-min
 A gateway refusal is never returned to the runner. After the third failure the executor parks
 the run with a step_failure blocker, writes a notice and closes the job. Before any start it
 checks both limits, so a crash between recording a failure and parking cannot add attempts.
-A retry is a new runner for the same step number.
+A retry is a new runner for the same step number. After a time-limit exit, the retry or park
+waits until the job is claimed again. That needs the old claim to expire, and other jobs may
+run first, so the notice can be late.
 
 ## commit_step(job_claim, run_snapshot, result)
 

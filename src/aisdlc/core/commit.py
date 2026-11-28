@@ -119,6 +119,33 @@ def _record_refusal(conn: Connection, ctx: CommitContext, run_id: int,
 
 # --- worker -------------------------------------------------------------------------------
 
+def lock_claimed_run(conn: Connection, ctx: CommitContext, claim: JobClaim,
+                     snapshot: RunSnapshot) -> dict:
+    """The checks a worker passes before it writes anything about a step. Call inside a
+    transaction.
+
+    A "switch_active" refusal may leave the transaction unusable. Every other refusal
+    leaves the run locked and the transaction usable.
+    """
+    switch = ctx.switch.check_for_commit(conn)
+    if switch.active:
+        raise CommitRefused("switch_active", switch.reason)
+    run = _lock_run(conn, claim.run_id)
+    job = conn.execute(
+        "SELECT run_id, status, claim_token,"
+        " lease_expires_at > clock_timestamp() AS live"
+        " FROM aisdlc.job WHERE id = %s FOR UPDATE", (claim.job_id,)).fetchone()
+    if (job is None or job["run_id"] != claim.run_id or job["status"] != "claimed"
+            or job["claim_token"] != claim.claim_token):
+        raise CommitRefused("bad_claim")
+    if not job["live"]:
+        raise CommitRefused("lease_expired")
+    if (snapshot.run_id, snapshot.state, snapshot.step_seq) != (
+            run["id"], run["state"], run["step_seq"]):
+        raise CommitRefused("snapshot_changed")
+    return run
+
+
 def _check_shape(result: StepResult) -> None:
     def invalid(why: str):
         raise CommitRefused("invalid_result", why)
@@ -148,22 +175,7 @@ def commit_step(conn: Connection, ctx: CommitContext, claim: JobClaim, snapshot:
                 ) -> RunSnapshot:
     try:
         with audited_transaction(conn, ctx.anchor, ctx.clock) as audit:
-            switch = ctx.switch.check_for_commit(conn)
-            if switch.active:
-                raise CommitRefused("switch_active", switch.reason)
-            run = _lock_run(conn, claim.run_id)
-            job = conn.execute(
-                "SELECT run_id, status, claim_token,"
-                " lease_expires_at > clock_timestamp() AS live"
-                " FROM aisdlc.job WHERE id = %s FOR UPDATE", (claim.job_id,)).fetchone()
-            if (job is None or job["run_id"] != claim.run_id or job["status"] != "claimed"
-                    or job["claim_token"] != claim.claim_token):
-                raise CommitRefused("bad_claim")
-            if not job["live"]:
-                raise CommitRefused("lease_expired")
-            if (snapshot.run_id, snapshot.state, snapshot.step_seq) != (
-                    run["id"], run["state"], run["step_seq"]):
-                raise CommitRefused("snapshot_changed")
+            run = lock_claimed_run(conn, ctx, claim, snapshot)
             _check_shape(result)
             if run["state"] == "parked":
                 raise CommitRefused("bad_transition", "a worker cannot unpark a run")
