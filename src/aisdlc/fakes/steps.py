@@ -17,6 +17,7 @@ from types import MappingProxyType
 from aisdlc.core.transitions import WAITING
 from aisdlc.core.types import ActionSpec, ApprovalRequest, RunSnapshot, StepResult
 from aisdlc.graph.step import StepContext
+from aisdlc.outbox.handler import ITEM_TARGET, STEP_COMMENT_KIND
 
 # One per state that runs a step. A real step would send it with its model call.
 PROMPT_VERSIONS: Mapping[str, str] = MappingProxyType({
@@ -24,9 +25,7 @@ PROMPT_VERSIONS: Mapping[str, str] = MappingProxyType({
         "received", "clarifying", "triaging", "planning", "test_authoring", "coding",
         "verifying", "push_check", "merged", "releasing")})
 
-COMMENT_KIND = "tracker_comment"
-# A step does not know the run's tracker item, and must not choose where a comment goes.
-ITEM_TARGET = "run_item"
+COMMENT_KIND = STEP_COMMENT_KIND
 # The states whose result is commented on, with the comment's slot.
 _COMMENTS = {"planning": "plan", "push_check": "change"}
 
