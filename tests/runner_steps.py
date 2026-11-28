@@ -99,3 +99,10 @@ def leaves_a_grandchild(snapshot, context):
 def marks(snapshot, context):
     Path(context.read_artifact("marker")).write_text("worked")
     return StepResult()
+
+
+def walks_to_plan_review(snapshot, context):
+    target = {"received": "triaging", "triaging": "planning",
+              "planning": "awaiting_plan_approval"}[snapshot.state]
+    request = ApprovalRequest("plan", "f1") if target == "awaiting_plan_approval" else None
+    return StepResult(next_state=target, approval_request=request)

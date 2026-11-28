@@ -93,6 +93,8 @@ def clean_database(settings):
         ]
         if tables:
             names = ", ".join(f"aisdlc.{t}" for t in tables)
+            # Run ids restart, so old checkpoint threads must go too.
+            names += ", public.checkpoints, public.checkpoint_blobs, public.checkpoint_writes"
             conn.execute(f"TRUNCATE {names} RESTART IDENTITY CASCADE")
         conn.execute(
             "UPDATE aisdlc.kill_switch SET active = false, activation_audited = true"

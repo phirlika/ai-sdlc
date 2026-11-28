@@ -28,15 +28,19 @@ def follow_on_class(run: dict) -> int:
     return URGENT if run["priority"] == "p0" else REWORK
 
 
-def _has_work(conn: Connection, run_id: int, state: str) -> bool:
-    """A step is runnable, or a recorded decision is waiting to be applied."""
-    gate = WAITING.get(state)
-    if gate is None:
-        return True
+def decision(conn: Connection, run_id: int, gate: str) -> str | None:
+    """The decision on the gate's latest approval that is not void, if one was made."""
     latest = conn.execute(
         "SELECT status FROM aisdlc.approval WHERE run_id = %s AND gate = %s"
         " AND status <> 'void' ORDER BY id DESC LIMIT 1", (run_id, gate)).fetchone()
-    return latest is not None and latest["status"] in ("approved", "rejected")
+    decided = latest is not None and latest["status"] in ("approved", "rejected")
+    return latest["status"] if decided else None
+
+
+def _has_work(conn: Connection, run_id: int, state: str) -> bool:
+    """A step is runnable, or a recorded decision is waiting to be applied."""
+    gate = WAITING.get(state)
+    return gate is None or decision(conn, run_id, gate) is not None
 
 
 def clearing(conn: Connection, run: dict, blocker_ids: Sequence[int], *, event: str,

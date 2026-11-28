@@ -10,7 +10,8 @@ from psycopg import Connection
 from aisdlc.core import blockers
 from aisdlc.core.commit import CommitContext, CommitRefused, commit_owner
 from aisdlc.core.types import Change
-from aisdlc.graph.versions import CURRENT_FORMAT_VERSION, is_supported
+from aisdlc.graph.build import check_checkpoint, open_checkpointer
+from aisdlc.graph.versions import CURRENT_FORMAT_VERSION, FormatRefused, is_supported
 from aisdlc.queue.jobs import enqueue, first_job_class
 
 
@@ -64,6 +65,10 @@ def resume(conn: Connection, ctx: CommitContext, run_id: int) -> None:
             raise CommitRefused("nothing_to_resume", "no cause that resume can clear")
         if not is_supported(run["format_version"]):
             raise CommitRefused("unsupported_format")
+        try:
+            check_checkpoint(open_checkpointer(conn), run_id)
+        except FormatRefused as refusal:
+            raise CommitRefused("unsupported_format", str(refusal)) from None
         conn.execute(
             "UPDATE aisdlc.step_attempt SET reset_at = clock_timestamp()"
             " WHERE run_id = %s AND step_seq = %s AND reset_at IS NULL",
