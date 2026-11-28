@@ -180,3 +180,10 @@ def make_run(host):
         return row["id"]
 
     return factory
+
+
+@pytest.fixture
+def flows(host, switch, anchor, clock, settings):
+    from tests.integration.flows import Flows
+
+    return Flows(host, switch, anchor, clock, settings["host"].limits)

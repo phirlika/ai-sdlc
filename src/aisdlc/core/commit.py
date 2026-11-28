@@ -17,7 +17,9 @@ from psycopg.types.json import Jsonb
 from aisdlc.audit.anchor import Anchor
 from aisdlc.audit.chain import audited_transaction
 from aisdlc.core import transitions
+from aisdlc.core.blockers import open_blockers
 from aisdlc.core.types import ActionClaim, Change, JobClaim, RunSnapshot, StepResult
+from aisdlc.notices import service as notices
 from aisdlc.safety.switch import SwitchReader
 
 _log = logging.getLogger(__name__)
@@ -72,12 +74,6 @@ def _check_move(conn: Connection, run: dict, target: str) -> None:
                             f"{run['state']} -> {target} needs a {decision} {gate}")
 
 
-def _open_blockers(conn: Connection, run_id: int) -> list[dict]:
-    return conn.execute(
-        "SELECT * FROM aisdlc.run_blocker WHERE run_id = %s AND cleared_at IS NULL"
-        " ORDER BY id", (run_id,)).fetchall()
-
-
 def _add_blocker(conn: Connection, run_id: int, blocker) -> None:
     conn.execute(
         "INSERT INTO aisdlc.run_blocker (run_id, kind, ref, reason) VALUES (%s, %s, %s, %s)"
@@ -90,7 +86,7 @@ def _move(conn: Connection, run: dict, target: str, reason: str | None) -> None:
     run_id, release = run["id"], run["release_enabled"]
     parked_from = run["state"] if target == "parked" else None
     if target == "parked":
-        reason = _open_blockers(conn, run_id)[0]["reason"]
+        reason = open_blockers(conn, run_id)[0]["reason"]
     elif target != "stopped":
         reason = None
     final = transitions.is_final(target, release)
@@ -237,10 +233,7 @@ def _write_step(conn: Connection, ctx: CommitContext, run: dict, claim: JobClaim
             " ON CONFLICT (run_id, gate) WHERE status = 'waiting' DO NOTHING",
             (run_id, request.gate, request.fingerprint, ctx.clock.now()))
     for notice in result.notices:
-        conn.execute(
-            "INSERT INTO aisdlc.notice (run_id, cause_key, message, created_at)"
-            " VALUES (%s, %s, %s, %s) ON CONFLICT (cause_key) DO NOTHING",
-            (run_id, notice.cause_key, notice.message, ctx.clock.now()))
+        notices.add(conn, ctx.clock, run_id, notice.cause_key, notice.message)
     return step_seq
 
 
@@ -252,6 +245,7 @@ Plan = Callable[[Connection, dict], Change]
 def _audit_change(conn: Connection, audit, ctx: CommitContext, run: dict,
                   change: Change) -> None:
     audit.append(role=ctx.role, event=change.event, run_id=run["id"],
+                 input_fingerprints=change.fingerprints,
                  detail=dict(change.detail) | {
                      "from": run["state"], "to": change.next_state,
                      "reason": change.blocker.reason if change.blocker else change.reason})
@@ -285,13 +279,16 @@ def commit_owner(conn: Connection, ctx: CommitContext, run_id: int, plan: Plan) 
             if target is not None:
                 _check_move(conn, run, target)
             if run["state"] == "parked" and target != "stopped":
-                remaining = _open_blockers(conn, run_id)
+                remaining = open_blockers(conn, run_id)
                 if target is not None and remaining:
                     raise CommitRefused("blockers_remain", "the run has other open causes")
                 if target is None and not remaining:
                     raise CommitRefused("invalid_result", "a run with no cause must unpark")
             if target is not None:
                 _move(conn, run, target, change.reason)
+            elif run["state"] == "parked" and change.clear_blockers:
+                conn.execute("UPDATE aisdlc.run SET reason = %s WHERE id = %s",
+                             (open_blockers(conn, run_id)[0]["reason"], run_id))
             if change.enqueue_class is not None:
                 conn.execute("INSERT INTO aisdlc.job (run_id, class) VALUES (%s, %s)",
                              (run_id, change.enqueue_class))

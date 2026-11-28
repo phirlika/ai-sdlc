@@ -10,6 +10,7 @@ from psycopg import Connection, Rollback
 from aisdlc.core.config import Limits
 from aisdlc.core.transitions import WAITING
 from aisdlc.core.types import JobClaim
+from aisdlc.queue.jobs import NEW
 from aisdlc.safety.switch import SwitchReader
 
 # Advisory lock namespace for the per-repository claim lock.
@@ -34,7 +35,7 @@ _AWAITING_REVIEW = """
 _CLAIMABLE = f"""
     SELECT j.id, j.run_id FROM aisdlc.job j JOIN aisdlc.run r ON r.id = j.run_id
     WHERE {_OPEN}
-      AND NOT (r.state = 'received' AND r.kind = 'normal' AND r.priority <> 'p0'
+      AND NOT (j.class = {NEW} AND r.state = 'received' AND r.kind = 'normal' AND r.priority <> 'p0'
                AND ({_AWAITING_REVIEW}) >= %(review_limit)s)
     ORDER BY j.class, j.enqueued_at, j.id
     LIMIT 1

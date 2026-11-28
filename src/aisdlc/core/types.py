@@ -75,6 +75,7 @@ class Change:
     clear_blockers: tuple[int, ...] = ()
     enqueue_class: int | None = None
     detail: Mapping = field(default_factory=dict)
+    fingerprints: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

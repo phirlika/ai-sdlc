@@ -91,7 +91,9 @@ def test_state_result_actions_and_audit_are_written_together(host, ctx, claimed)
     assert (after.state, after.step_seq) == ("awaiting_plan_approval", 1)
     assert run_row(host, claim.run_id)["state"] == "awaiting_plan_approval"
     assert rows(host, "step_result", claim.run_id)[0]["output"] == {"plan": "p"}
-    assert len(rows(host, "intended_action", claim.run_id)) == 1
+    # The step's own action, and the comment that goes with its notice.
+    assert [a["kind"] for a in rows(host, "intended_action", claim.run_id)] == [
+        "comment", "notice_comment"]
     approval = rows(host, "approval", claim.run_id)[0]
     assert (approval["status"], approval["requested_at"]) == ("waiting", ctx.clock.now())
     assert len(rows(host, "notice", claim.run_id)) == 1
