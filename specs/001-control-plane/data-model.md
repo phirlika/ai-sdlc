@@ -13,6 +13,8 @@ Times are UTC. Business timers use the injected clock; lease expiry uses the dat
 
 Agent processes get no database role or credential (FR-025). Each database role has its own
 settings file (`.env.admin`, `.env.owner`, `.env.host`); a command loads only its role's file.
+The owner and host files hold only their own role's password. The admin file also holds those
+two, because `db init` creates both roles and the admin could reset them anyway.
 
 ## Tables
 
@@ -99,8 +101,10 @@ Unique (`run_id`, `work_item_id`, `step`, `fingerprint`) (FR-008).
 ### approval
 `id`, `run_id`, `gate` (plan, change), `fingerprint`, `status` (waiting, approved, rejected,
 void), `approver`, `decided_at`, `requested_at`, `reminded_at`, `timed_out_at`.
-A decision needs a human `approver`, the exact fingerprint and a time. A new fingerprint
-voids earlier rows. Reminder at 4 h, park at 72 h (FR-011).
+A decision needs a human `approver`, the exact fingerprint and a time. Each entry into a
+waiting state needs a fresh decision: it voids that gate's earlier approvals, and any waiting
+request for another fingerprint. One waiting row per (`run_id`, `gate`). Reminder at 4 h, park
+at 72 h (FR-011).
 
 ### audit_entry
 `seq`, `at`, `role` (required), `event`, `run_id`, `input_fingerprints`, `detail`,
@@ -146,6 +150,10 @@ once in code (`core/transitions.py`); a test compares that table with the spec (
 - A trigger allows a non-empty `run.retry_of` only from `aisdlc_owner`.
 - A trigger allows `approval.status` to become approved or rejected only from `aisdlc_owner`.
 - A trigger allows `step_attempt.reset_at` to be set only by `aisdlc_owner`.
+- What an approval asks for cannot change, and a decision can only be voided, not rewritten.
+- A trigger allows only the `intended_action.status` moves listed above.
+- A check at commit requires a run that is not final to be `parked` exactly when it has an
+  open blocker. Neither host nor owner may delete any row.
 
 **Gap** (FR-025): agent processes run as the same operating system user as the host. They are
 given no password or path, but hostile code could read the settings files and read or write

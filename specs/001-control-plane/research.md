@@ -128,13 +128,13 @@ built. Export stops while the kill switch is active.
 |---|---|---|
 | Python | 3.13, managed by uv | 3.13.15 installed locally |
 | Workflow | langgraph, langgraph-checkpoint-postgres | 1.2.24, 3.2.1 |
-| Database | PostgreSQL 17 in Docker | not installed locally |
+| Database | PostgreSQL 16 in Docker (`postgres:16-alpine`) | no 17 feature is needed |
 | Driver | psycopg 3, psycopg-pool; plain SQL, no ORM | 3.3.9, 3.3.3 |
 | Model SDK | boto3 | a release at least two weeks old |
 | Tracing | langfuse (optional extra) | 5.2.0 |
 | Tests, lint | pytest, ruff | 9.2.0, 0.17.6 |
 
-Exact versions are fixed in `uv.lock`. The default `python3` here is 3.15.0, so the project
+Exact versions are fixed in `uv.lock`; every package must be at least two weeks old when locked. The default `python3` here is 3.15.0, so the project
 pins 3.13 rather than rely on library support for 3.15 [call]. CLI and the fake tracker use
 the standard library. Plain SQL keeps locks and grants visible.
 
