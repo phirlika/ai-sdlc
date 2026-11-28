@@ -52,7 +52,14 @@ every new item first.
 ## R5. External actions and the duplicate window
 
 **Decision**: An outbox table and a separate dispatcher process. A delivery holds a session
-advisory lock on the action. The handler reads current state, then writes only if needed.
+advisory lock on the action's slot, the one outside object it writes, such as one comment. The
+handler reads current state, then writes only if needed.
+
+**One slot** [call]: newest wins. An action is never sent once a newer one for its slot exists
+and is not cancelled; when next picked up it is cancelled, and a failure then does not count.
+"At least once" and retry (FR-009, FR-010) apply to the newest action. **Rejected**: skipping
+only what a newer delivered action replaced. A set-aside send may have landed, if its last
+reply was lost. **Cost**: if the newest keeps failing, no older text is sent in its place.
 
 **Residual risk**: Read-then-write is not atomic against an outside service. The lock stops a
 second live dispatcher. If a dispatcher is frozen after its read, loses its database

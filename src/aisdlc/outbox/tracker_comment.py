@@ -51,6 +51,9 @@ class TrackerComments:
         self._host, self._port = parts.hostname, parts.port
         self.timeout = timeout
 
+    def slot(self, action: Action) -> str:
+        return _comment(action)[0]  # the marker is what names the comment
+
     def find(self, action: Action) -> ExternalObject | None:
         marker, _ = _comment(action)
         if _broken("skip_find_comment"):

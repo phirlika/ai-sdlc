@@ -29,7 +29,7 @@ from typing import BinaryIO
 
 from psycopg import Connection
 
-from aisdlc.audit.anchor import Anchor, recover
+from aisdlc.audit.anchor import ANCHOR_NAME, Anchor, recover
 from aisdlc.core.clock import SystemClock
 from aisdlc.core.commit import CommitContext, CommitRefused, commit_step
 from aisdlc.core.config import Limits, Settings, load_settings
@@ -45,8 +45,6 @@ from aisdlc.safety.watchdog import Watchdog
 from aisdlc.worker.attempts import RunStep, StepAttempts
 
 log = logging.getLogger(__name__)
-
-ANCHOR_NAME = "audit-anchor.jsonl"
 
 Connect = Callable[[], Connection]
 

@@ -82,6 +82,7 @@ class Settings:
     limits: Limits = field(default_factory=Limits)
     owner_name: str | None = None
     repository: str | None = None
+    tracker_url: str | None = None  # the dispatcher needs it
     owner_db_password: Secret | None = None
     host_db_password: Secret | None = None
 
@@ -153,6 +154,8 @@ def load_settings(role: str, env_dir: Path | str = ".") -> Settings:
         extra["owner_name"] = required("AISDLC_OWNER_NAME")
     if values.get("AISDLC_REPOSITORY"):
         extra["repository"] = values["AISDLC_REPOSITORY"]
+    if values.get("AISDLC_TRACKER_URL"):
+        extra["tracker_url"] = values["AISDLC_TRACKER_URL"]
 
     state_dir = Path(required("AISDLC_STATE_DIR"))
     if not state_dir.is_absolute():

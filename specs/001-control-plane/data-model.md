@@ -96,6 +96,7 @@ Unique (`run_id`, `work_item_id`, `step`, `fingerprint`) (FR-008).
 | pending | delivered | handler confirms the effect |
 | pending | set_aside | 5th failure (FR-010) |
 | pending, set_aside | cancelled | run stopped (notice comments excepted, R11) |
+| pending | cancelled | replaced: a newer action for its slot exists and is not cancelled (R5); `last_error` and the audit entry name it |
 | set_aside | pending | owner retry; failures reset |
 
 ### approval

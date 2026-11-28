@@ -123,10 +123,15 @@ All three paths share one transition check and one audit append. No other code w
 
 | Operation | Contract |
 |---|---|
+| `slot(action)` | Name the one outside object the action writes, within one run and work item; calls nothing outside. A handler whose actions must all be sent gives each its own |
 | `find(action)` | Return the existing external object for this action, or none |
 | `apply(action, existing)` | Create or update so the content is present exactly once |
 
-- The dispatcher always calls `find` first and checks the switch just before `apply`.
+- The dispatcher locks the slot, and cancels the action unsent if a newer one for the slot is
+  not cancelled (research.md R5). An action with no usable slot replaces nothing.
+- The dispatcher always calls `find` first and checks the switch just before `apply`, with
+  the claim and the action's status.
+- A send or failure that a stop overtook leaves the action cancelled and is audited.
 - Comments carry a hidden marker built from run, work item and comment slot; a later action
   for the same slot updates that comment.
 - Each call has a 10 s timeout. Backoff is 1, 2, 4, 8 s; the 5th failure sets the action aside.

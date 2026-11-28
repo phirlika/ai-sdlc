@@ -95,15 +95,16 @@ The run states and allowed moves are defined in [lifecycle.md](lifecycle.md), pa
 - **FR-008** [Build]: Each intended action MUST have a unique key of run, work item, step and
   artifact fingerprint. *Check*: a repeated key creates no second action.
 - **FR-009** [Build]: Delivery MUST be at least once, and each handler MUST look up current state
-  before writing; comments carry a hidden marker and are updated, not repeated. *Check*: replay
-  every action type twice; one effect each.
+  before writing; comments carry a hidden marker and are updated, not repeated. Only the newest
+  action of a comment slot is sent: once it exists, an older one MUST NOT be. *Check*: replay
+  every action type twice; one effect each. A retried old action overwrites nothing.
 - **FR-010** [Build]: After 5 failed attempts an action MUST be set aside, its run `parked` with the
   failure as reason, and the owner notified. The owner can stop the run or retry the action, which
-  returns the run to the state it left and sends it as in FR-009. A `parked` run MUST stay parked
-  until every cause is cleared or it is stopped. A final run keeps its state; the action stays
-  retryable. *Check*: a permanently failing service gives one notice and a `parked` run; after
-  recovery, a retry yields one effect and the run resumes; with a second cause open it stays
-  `parked`; a final run stays final.
+  returns the run to the state it left and sends it as in FR-009, unless replaced. A run MUST
+  stay `parked` until every cause is cleared or it is stopped. A final run keeps its state; the
+  action stays retryable. *Check*: a permanently failing service gives one notice and a `parked`
+  run; after recovery, a retry yields one effect and the run resumes; with a second cause open it
+  stays `parked`; a final run stays final.
 - **FR-011** [Build]: A paused approval MUST send one reminder at 4 hours and move to `parked` at 72
   hours. Time under the kill switch counts; overdue steps happen after it clears. *Check*: simulated
   clock shows both, including after a pause.

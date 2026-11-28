@@ -1,14 +1,15 @@
-"""FR-024: the local notice is the record; its comment goes through the outbox.
-
-The tracker-down check (the rest of T022) needs the dispatcher.
-"""
+"""FR-024: the local notice is the record; its comment goes through the outbox."""
 
 from __future__ import annotations
+
+import socket
 
 import pytest
 
 from aisdlc.core.types import NoticeSpec, StepResult
 from aisdlc.notices import service
+from aisdlc.outbox.dispatcher import Dispatcher
+from aisdlc.outbox.tracker_comment import KINDS, TrackerComments
 
 pytestmark = pytest.mark.integration
 
@@ -54,3 +55,23 @@ def test_a_failed_comment_changes_only_the_notice_status(flows, host, clock):
     assert flows.rows("notice", run_id)[0]["comment_status"] == "failed"
     assert (flows.run(run_id), flows.open_blockers(run_id)) == (before, [])
     assert (len(flows.rows("notice", run_id)), len(comments(flows, run_id))) == (1, 1)
+
+
+def test_with_the_tracker_down_one_cause_gives_one_notice_and_parks_nothing(
+        flows, host, clock, settings):
+    run_id, _ = flows.planning()
+    service.add(host, clock, run_id, "cause-1", "look")
+    before = flows.run(run_id)
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        down = TrackerComments(f"http://127.0.0.1:{free.getsockname()[1]}", timeout=1)
+    dispatcher = Dispatcher(host, flows.ctx("dispatcher"), dict.fromkeys(KINDS, down),
+                            limits=settings["host"].limits)
+    for _ in range(8):
+        dispatcher.run_once()
+        clock.advance(seconds=60)
+    (notice,) = flows.rows("notice", run_id)
+    (comment,) = comments(flows, run_id)
+    assert (notice["message"], notice["comment_status"]) == ("look", "failed")
+    assert (comment["status"], comment["failures"]) == ("set_aside", 5)
+    assert (flows.run(run_id), flows.open_blockers(run_id)) == (before, [])

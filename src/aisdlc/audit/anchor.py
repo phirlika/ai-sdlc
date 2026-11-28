@@ -13,6 +13,9 @@ from pathlib import Path
 
 from psycopg import Connection
 
+# The anchor file's name in the host state directory.
+ANCHOR_NAME = "audit-anchor.jsonl"
+
 # Advisory lock held while an entry is being written, until its transaction ends.
 AUDIT_LOCK = (0x41495344, 2)
 

@@ -1,6 +1,7 @@
 """The action handler contract (contracts/ports.md "Action handler").
 
-The dispatcher delivers each intended action through the handler for its kind. It always
+The dispatcher delivers each intended action through the handler for its kind. It sends
+only the newest action of a slot. It always
 calls `find` first and checks the kill switch just before `apply`, so a repeated delivery
 gives one effect (FR-009). Every handler must pass the shared replay test.
 """
@@ -45,6 +46,13 @@ class DeliveryError(Exception):
 
 
 class ActionHandler(Protocol):
+    def slot(self, action: Action) -> str:
+        """Names the one outside object that the action writes, such as one comment. A later
+        action with the same slot replaces an earlier one, which is then never sent. A slot
+        belongs to one run and work item. A handler whose actions must all be sent gives
+        each its own. Raises DeliveryError if the action cannot be sent, and calls nothing
+        outside."""
+
     def find(self, action: Action) -> ExternalObject | None:
         """The existing external object for this action, or None."""
 
