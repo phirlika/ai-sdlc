@@ -77,6 +77,9 @@ A retry is a new runner for the same step number. After a time-limit exit, the r
 waits until the job is claimed again. That needs the old claim to expire, and other jobs may
 run first, so the notice can be late.
 
+The executor also parks at once, with a step_failure blocker, a notice and a closed job, a run
+whose script does not exist or that makes 500 moves in one job without waiting or ending.
+
 ## commit_step(job_claim, run_snapshot, result)
 
 One transaction, in this order:

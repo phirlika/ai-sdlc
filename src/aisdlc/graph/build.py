@@ -23,6 +23,7 @@ os.environ["LANGGRAPH_STRICT_MSGPACK"] = "true"
 # ruff: noqa: E402
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langsmith import tracing_context
@@ -48,6 +49,9 @@ _NODES = tuple(s for s in transitions.STATES
                    s, release_enabled=True, parked_from=None))
 # One graph move per step. It ends a script that never reaches a waiting or final state.
 _RECURSION_LIMIT = 500
+# What `advance` raises at that limit. Importing it from here keeps LangGraph's imports after
+# the setting above.
+RunawayGraph = GraphRecursionError
 
 
 class _State(TypedDict):
@@ -142,7 +146,8 @@ def advance(conn: Connection, ctx: CommitContext, claim: JobClaim, *,
     """Run the claimed run's steps until it waits, parks or ends.
 
     Raises `versions.FormatRefused` before any step if saved state must not be read,
-    `CommitRefused` if a commit is refused, and whatever `perform_step` raises.
+    `CommitRefused` if a commit is refused, `RunawayGraph` after too many moves, and
+    whatever `perform_step` or `step_ref` raises.
     """
     graph = build_graph(conn, ctx, claim, checkpointer=checkpointer, step_ref=step_ref,
                         perform_step=perform_step)
