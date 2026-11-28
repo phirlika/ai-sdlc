@@ -18,11 +18,15 @@ This file points to the sources of truth. Keep it short and do not copy them int
 ```bash
 uv sync --python 3.13
 for r in admin owner host; do [ -f .env.$r ] || cp .env.$r.example .env.$r; done   # lab-only values
-docker compose up -d db
+docker compose up -d --wait db
 uv run aisdlc db init
 uv run pytest          # needs the database; tests marked `live` are off by default
 uv run ruff check
 ```
+
+Tests read your `.env.<role>` files, or the `.example` files where those are missing. They use
+their own database, but setting it up resets the `aisdlc_owner` and `aisdlc_host` passwords for
+the whole database server. Run them only against the lab server.
 
 Tests marked `live` call a real model and spend money. Run them only when the owner asks.
 Your own `-m` replaces the default filter, so add `and not live` to it, for example
@@ -53,7 +57,8 @@ Your own `-m` replaces the default filter, so add `and not live` to it, for exam
 
 - Only `src/aisdlc/core/commit.py` updates an existing run. Intake and owner retry create new
   runs. All three commit paths share one transition check and one audit append.
-- Lock order: kill switch, run, action or job, audit.
+- Lock order: kill switch, run, action or job, audit. A job claim takes the repository lock
+  after the kill switch and before the job.
 - An applied migration is never edited. Add a new numbered file in
   `src/aisdlc/db/migrations/`.
 - Lease expiry uses the database clock. Business timers use the injected clock.
