@@ -112,6 +112,12 @@ def sleeps(snapshot, context):
     time.sleep(60)
 
 
+def naps(snapshot, context):
+    """Outlasts several claim renewals."""
+    time.sleep(1.5)
+    return StepResult()
+
+
 def jumps_to_merged(snapshot, context):
     return StepResult(next_state="merged")
 

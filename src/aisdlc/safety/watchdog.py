@@ -93,7 +93,7 @@ class Watchdog:
                 return
             watch.expired = True
         # From here no new call can start.
-        self._end_runners()
+        self.end_runners()
         with watch._lock:
             if watch._in_call:
                 self._exit(record)
@@ -104,16 +104,17 @@ class Watchdog:
             if not watch._done.is_set():
                 self._exit(record)
 
-    def _end_runners(self) -> None:
-        # A failure here must not stop the exit that follows. The supervisor ends any
-        # runner that survives its executor.
+    def end_runners(self) -> None:
+        """End every runner this executor started. Also used when a claim is lost."""
+        # Never raises: at the time limit an exit must still follow. The supervisor ends
+        # any runner that survives its executor.
         try:
             for entry in self.registry.read().entries:
                 if entry.kind == "runner" and entry.owner == self.owner:
                     if not kill_group(self.registry, entry, timeout=self.kill_timeout):
                         log.error("runner %s could not be ended", entry.id)
         except Exception:
-            log.exception("could not end the runners at the time limit")
+            log.exception("could not end the runners")
 
     def _exit(self, record: Callable[[], None]) -> None:
         def attempt() -> None:

@@ -26,7 +26,7 @@ from aisdlc.graph import build
 from aisdlc.queue.claim import claim_next
 from aisdlc.queue.intake import submit
 from aisdlc.runner.host import StepHost
-from aisdlc.safety.registry import Registry, StartRefused
+from aisdlc.safety.registry import Registry, StartRefused, kill_group
 from aisdlc.safety.supervisor import Supervisor
 from aisdlc.safety.watchdog import Watchdog
 from aisdlc.worker import loop
@@ -291,6 +291,90 @@ def test_an_abandoned_job_is_no_longer_renewed_so_it_can_be_claimed_again(
     time.sleep(1.5)  # past the expiry, with several renewal times in between
     again = claim_next(host, switch, FAST_LEASE, "another")
     assert again is not None and again.run_id == run_id
+
+
+# --- a lost claim ends the runner ---------------------------------------------------------
+
+def real_runner(registry, switch) -> StepHost:
+    return StepHost(registry, owner=OWNER, check_switch=switch.file_state,
+                    command=[sys.executable, "-c", CHILD, str(ROOT)])
+
+
+def expire_claim(conn, run_id: int) -> None:
+    conn.execute("UPDATE aisdlc.job SET lease_expires_at = clock_timestamp()"
+                 " - interval '1 second' WHERE run_id = %s AND status = 'claimed'", (run_id,))
+
+
+def lose_while_running(worker, registry, lose) -> None:
+    """Run one job, call `lose` once its runner is up, and require a prompt return."""
+    thread = threading.Thread(target=worker.run_once, daemon=True)
+    thread.start()
+    try:
+        until(lambda: registry.read().entries)
+        lose()
+        thread.join(10)
+        assert not thread.is_alive(), "the runner was not ended"
+    finally:
+        for entry in registry.read().entries:
+            kill_group(registry, entry, timeout=5)
+        thread.join(10)
+
+
+@pytest.mark.parametrize("how,reason", [("stopped", "bad_claim"),
+                                        ("expired", "lease_expired")])
+def test_losing_the_claim_ends_the_runner(owner, flows, make_worker, registry, switch,
+                                          open_connection, host, how, reason):
+    run_id = queue_run(host, flows)
+    watching = open_connection("host")  # the worker is using `host`
+    worker = make_worker(real_runner(registry, switch).run, limits=FAST_LEASE,
+                         step_ref=lambda script, state: "tests.runner_steps:sleeps")
+
+    def lose():
+        if how == "stopped":
+            owner_actions.stop(owner, flows.ctx("owner"), run_id, reason="enough")
+        else:
+            expire_claim(watching, run_id)
+
+    lose_while_running(worker, registry, lose)
+    assert outcomes(flows, run_id) == [("abandoned", reason)]
+    assert result_count(host, run_id) == 0
+    assert registry.read().entries == ()
+
+
+def test_a_runner_that_starts_after_the_claim_was_lost_is_ended_too(
+        host, flows, make_worker, registry, switch):
+    run_id = queue_run(host, flows)
+    real = real_runner(registry, switch)
+
+    def late(ref, snapshot, handle):
+        expire_claim(host, snapshot.run_id)
+        time.sleep(0.8)  # the heartbeat finds out while there is no runner
+        return real.run("tests.runner_steps:sleeps", snapshot, handle)
+
+    worker = make_worker(late, limits=FAST_LEASE)
+    thread = threading.Thread(target=worker.run_once, daemon=True)
+    thread.start()
+    try:
+        thread.join(10)
+        assert not thread.is_alive(), "the runner was not ended"
+    finally:
+        for entry in registry.read().entries:
+            kill_group(registry, entry, timeout=5)
+        thread.join(10)
+    assert outcomes(flows, run_id) == [("abandoned", "lease_expired")]
+
+
+def test_a_runner_with_a_live_claim_is_left_alone(host, flows, make_worker, registry, switch):
+    run_id = queue_run(host, flows)
+    real = real_runner(registry, switch)
+
+    def slow_then_forward(ref, snapshot, handle):
+        if snapshot.state == "received":
+            real.run("tests.runner_steps:naps", snapshot, handle)  # fails if ended
+        return walk_to_plan_review(ref, snapshot, handle)
+
+    make_worker(slow_then_forward, limits=FAST_LEASE).run_once()
+    assert outcomes(flows, run_id) == [("succeeded", None)] * 3
 
 
 # --- refusals: the job is abandoned and the worker goes on --------------------------------

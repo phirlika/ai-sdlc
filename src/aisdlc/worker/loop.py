@@ -9,6 +9,9 @@ at a time, keeps the claim alive and advances the run until it waits, parks or e
 - Any other error: the executor exits and the supervisor starts a new one. The job is
   claimed again once its claim expires.
 
+A lost claim, which includes a job closed by a stop or a park, also ends the runner. A
+model or tool call in flight is not ended that way.
+
 While the switch is active it claims nothing. `StepAttempts` handles each step's attempts,
 and `commit_step` counts `run.attempts`.
 """
@@ -57,12 +60,16 @@ class Heartbeat:
     """Renews one claim while its job is worked on.
 
     It has a thread and a connection of its own, because the working connection is busy
-    during commits. It never revives a lost claim, and losing one changes nothing here:
-    the next commit is what refuses.
+    during commits. It never revives a lost claim. Once a renewal is refused it calls
+    `on_lost` at every interval, so a runner that starts later is ended too. It writes
+    nothing about the loss: the next commit is what refuses. A renewal that only raises
+    does not show the claim is lost.
     """
 
-    def __init__(self, connect: Connect, limits: Limits, claim: JobClaim) -> None:
+    def __init__(self, connect: Connect, limits: Limits, claim: JobClaim,
+                 on_lost: Callable[[], None]) -> None:
         self._connect, self._limits, self._claim = connect, limits, claim
+        self._on_lost = on_lost
         self._done = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -76,12 +83,19 @@ class Heartbeat:
 
     def _run(self) -> None:
         conn = None
+        lost = False
         try:
             while not self._done.wait(self._limits.claim_renew_seconds):
+                if lost:
+                    self._on_lost()
+                    continue
                 try:
                     conn = conn or self._connect()
                     if not renew(conn, self._limits, self._claim):
-                        return  # lost, or closed by the job's last commit
+                        # Expired, taken over, or closed: by a stop, a park or the job's
+                        # own last commit, which leaves no runner.
+                        lost = True
+                        self._on_lost()
                 except Exception:
                     # The claim outlasts several intervals, so try again with a new
                     # connection.
@@ -119,7 +133,7 @@ class Worker:
         claim = claim_next(self.conn, self.ctx.switch, self.limits, self.name)
         if claim is None:
             return False
-        with Heartbeat(self.connect, self.limits, claim):
+        with Heartbeat(self.connect, self.limits, claim, self.watchdog.end_runners):
             try:
                 self._advance(claim)
             except (CommitRefused, StartRefused) as refusal:
