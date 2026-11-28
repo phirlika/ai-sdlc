@@ -1,0 +1,7 @@
+# Compose only runs a stock image today. This keeps secrets and state out of any later build.
+.env
+.env.*
+.state/
+.git/
+.venv/
+__pycache__/

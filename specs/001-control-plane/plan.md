@@ -20,7 +20,7 @@ the LangGraph checkpoint is only working memory (research.md R1).
 **Primary Dependencies**: LangGraph, langgraph-checkpoint-postgres, psycopg 3, boto3
 (Bedrock adapter); Langfuse as an optional extra (research.md R10)
 
-**Storage**: PostgreSQL 17 in Docker; local anchor file, kill-switch file and process
+**Storage**: PostgreSQL 16 in Docker; local anchor file, kill-switch file and process
 registry directory
 
 **Testing**: pytest against a real PostgreSQL; process-kill drills; simulated clock

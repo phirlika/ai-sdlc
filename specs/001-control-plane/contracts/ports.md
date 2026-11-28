@@ -82,18 +82,27 @@ One transaction, in this order:
 2. Lock the run and job rows. Refuse if the claim token differs or the lease has expired.
 3. Refuse if `state` or `step_seq` differ from the snapshot (for example, the owner stopped
    the run).
-4. Validate the move against the transition table.
+4. Validate the result and the move against the transition table. Leaving a waiting state
+   (other than to park or stop) also needs the matching human decision as the latest
+   non-void approval for that gate: approved to go forward, rejected to go back.
 5. Write `step_result`, the attempt as succeeded, the run update, intended actions, any approval
    row and notices.
 6. Append audit entries (anchor intent first, R7).
 
 A refusal writes nothing from the result and records a rejection audit entry where possible.
 If the audit append fails, the whole transaction fails. This is the only path by which a
-worker changes a run. A move to `parked` also writes its blocker (data-model.md). Host
+worker changes a run. A move to `parked` also writes its blocker (data-model.md). A move to a
+waiting, parked or final state closes the job in the same transaction. Host and owner
 connections end a transaction left idle for 5 s.
 
+A step that asks to park (blocker `step`) is consumed. The executor's own parks (rate_limit,
+format_version, step_failure) and stops set `consumes_step` to false: no step result is saved
+and the step number does not advance, so that step runs again after the run resumes. A move
+to a waiting state must carry an approval request for its gate.
+
 Owner commands use a separate `commit_owner` path: same transition check and audit, no job
-claim, and allowed while the switch is active only for stopping runs.
+claim, only for the owner database role, and allowed while the switch is active only for
+stopping runs.
 
 The dispatcher uses `commit_system`, only to record delivery outcomes, park a run for a
 set-aside action or approval timeout, and record reminders. It takes the shared switch lock

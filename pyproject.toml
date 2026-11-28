@@ -1,0 +1,48 @@
+[project]
+name = "aisdlc"
+version = "0.1.0"
+description = "AI-SDLC learning build: control plane"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "boto3",
+    "langgraph",
+    "langgraph-checkpoint-postgres",
+    "psycopg[binary]",
+    "psycopg-pool",
+]
+
+[project.optional-dependencies]
+tracing = ["langfuse"]
+
+[project.scripts]
+aisdlc = "aisdlc.cli.main:main"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aisdlc"]
+
+[tool.uv]
+# Nothing newer than two weeks old at the time of locking (research.md R10).
+exclude-newer = "2026-11-14T00:00:00Z"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not live' --strict-markers"
+markers = [
+    "integration: needs the PostgreSQL container",
+    "drill: slow failure drills for the success criteria",
+    "live: calls a real model and spends money; run only on request",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
