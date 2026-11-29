@@ -2,31 +2,23 @@
 
 Exit codes: 0 success, 1 failed check or error, 2 bad usage, 3 refused by a rule.
 A command module provides `register(commands, common)`; each command sets
-`run(args) -> (exit_code, data, text)`.
+`run(args) -> (exit_code, data, text)`. Empty text prints nothing. A command that sets
+`passes_arguments` gets the arguments the parser does not know, as `args.extra`.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
-from pathlib import Path
 
 import psycopg
 
+from aisdlc.cli import processes
+from aisdlc.cli.common import Refused, settings_for
 from aisdlc.core.commit import CommitRefused
-from aisdlc.core.config import ConfigError, Settings, load_settings
+from aisdlc.core.config import ConfigError
 from aisdlc.db.init import run_init
-
-
-class Refused(Exception):
-    """A rule refused the command, and nothing was changed."""
-
-
-def settings_for(role: str) -> Settings:
-    """Load only this role's settings file."""
-    return load_settings(role, Path(os.environ.get("AISDLC_ENV_DIR", ".")))
 
 
 def _register_db(commands, common) -> None:
@@ -43,7 +35,7 @@ def _register_db(commands, common) -> None:
 
 
 # Later features add their command modules' `register` functions here.
-REGISTRATIONS = [_register_db]
+REGISTRATIONS = [_register_db, processes.register]
 
 
 def build_parser(registrations) -> argparse.ArgumentParser:
@@ -58,7 +50,10 @@ def build_parser(registrations) -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None, *, registrations=None) -> int:
     parser = build_parser(REGISTRATIONS if registrations is None else registrations)
-    args = parser.parse_args(argv)  # exits with 2 on bad usage
+    args, extra = parser.parse_known_args(argv)  # exits with 2 on bad usage
+    if extra and not getattr(args, "passes_arguments", False):
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
+    args.extra = extra
     try:
         code, data, text = args.run(args)
     except (Refused, CommitRefused) as refusal:
@@ -70,7 +65,9 @@ def main(argv: list[str] | None = None, *, registrations=None) -> int:
     except (psycopg.Error, OSError) as error:
         print(f"error: {type(error).__name__}: {error}", file=sys.stderr)
         return 1
-    print(json.dumps(data) if args.json else text)
+    output = json.dumps(data) if args.json else text
+    if output:
+        print(output)
     return code
 
 
