@@ -78,7 +78,7 @@ unfinished task in the same group.
 - [X] T043 [US1] Create `src/aisdlc/approvals/decisions.py`: approve and reject through `commit_owner`, clear a timeout blocker, queue rework when the run is not otherwise blocked, void superseded rows (data-model.md `approval.status`, `approval.fingerprint`, `approval.approver`)
 - [X] T044 [US1] Create `src/aisdlc/approvals/timers.py` and call it from the dispatcher tick: reminder and timeout blocker using the injected clock, also for already parked runs, overdue steps in order after a pause (data-model.md `approval.reminded_at`, `approval.timed_out_at`)
 - [X] T045 [US1] Create `src/aisdlc/core/owner_actions.py`: stop (cancels actions per research.md R11, clears blockers, closes job), retry (data-model.md `run.retry_of`), resume (resets step attempts), action retry, with the unsupported-format refusals
-- [ ] T046 [P] [US1] Create `src/aisdlc/cli/processes.py`: `worker`, `dispatcher`, `fake-tracker serve`
+- [X] T046 [P] [US1] Create `src/aisdlc/cli/processes.py`: `worker`, `dispatcher`, `fake-tracker serve`
 - [ ] T047 [P] [US1] Create `src/aisdlc/cli/runs.py`: `intake submit`, `run list|stop|retry|resume`, `approve`, `reject`, `action list|retry`
 - [ ] T048 [P] [US1] Create `src/aisdlc/cli/attention.py`: `attention list|ack`
 
