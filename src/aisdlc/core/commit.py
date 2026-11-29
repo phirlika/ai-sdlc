@@ -36,6 +36,10 @@ class CommitContext:
     anchor: Anchor
     clock: object
     role: str  # recorded in every audit entry
+    actor: str | None = None  # the person, if one asked: the configured owner name
+
+    def audit_detail(self, detail: dict) -> dict:
+        return detail if self.actor is None else detail | {"actor": self.actor}
 
 
 class CommitRefused(Exception):
@@ -112,7 +116,7 @@ def _record_refusal(conn: Connection, ctx: CommitContext, run_id: int,
     try:
         with audited_transaction(conn, ctx.anchor, ctx.clock) as audit:
             audit.append(role=ctx.role, event="commit_rejected", run_id=run_id,
-                         detail={"reason": refusal.reason})
+                         detail=ctx.audit_detail({"reason": refusal.reason}))
     except Exception:  # "where possible": the refusal itself must still reach the caller
         _log.warning("could not audit a refused commit for run %s", run_id, exc_info=True)
 
@@ -258,9 +262,9 @@ def _audit_change(conn: Connection, audit, ctx: CommitContext, run: dict,
                   change: Change) -> None:
     audit.append(role=ctx.role, event=change.event, run_id=run["id"],
                  input_fingerprints=change.fingerprints,
-                 detail=dict(change.detail) | {
+                 detail=ctx.audit_detail(dict(change.detail) | {
                      "from": run["state"], "to": change.next_state,
-                     "reason": change.blocker.reason if change.blocker else change.reason})
+                     "reason": change.blocker.reason if change.blocker else change.reason}))
 
 
 def commit_owner(conn: Connection, ctx: CommitContext, run_id: int, plan: Plan) -> dict:

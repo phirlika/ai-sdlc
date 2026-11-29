@@ -14,7 +14,7 @@ import sys
 
 import psycopg
 
-from aisdlc.cli import processes
+from aisdlc.cli import attention, processes, runs
 from aisdlc.cli.common import Refused, settings_for
 from aisdlc.core.commit import CommitRefused
 from aisdlc.core.config import ConfigError
@@ -35,7 +35,7 @@ def _register_db(commands, common) -> None:
 
 
 # Later features add their command modules' `register` functions here.
-REGISTRATIONS = [_register_db, processes.register]
+REGISTRATIONS = [_register_db, processes.register, runs.register, attention.register]
 
 
 def build_parser(registrations) -> argparse.ArgumentParser:
