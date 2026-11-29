@@ -1,6 +1,6 @@
-# STATE: feature 001 (T046 committed; next T027). Branch `001-us1-durable-runs`; pushed to `origin`.
-## Approved, committed, pushed (T042, T030, T046 approved 2026-11-28)
-- Docs and `CLAUDE.md` edits, fixes, tasks through T042 as marked in `tasks.md`, T044, T046.
+# STATE: feature 001 (T027, T047, T048 done; next T028). Branch `001-us1-durable-runs`.
+## Approved, committed, pushed (T042, T030, T046, T027, T047, T048 approved 2026-11-28)
+- Docs and `CLAUDE.md` edits, fixes, tasks through T042 as marked in `tasks.md`, T027, T044, T046-T048.
   `T069` names the gateway rows in `attempts.py`; the extra 10 s exit, late park and
   supervisor switch rule are in `ports.md`. An existing `.env.host` needs `AISDLC_TRACKER_URL`.
 - "Every allowed transition": all forward moves, a park and return per stepped state, one stop.
@@ -12,6 +12,9 @@
 - T046: SIGINT stops like SIGTERM. `dispatcher` exits 1 with no tracker URL. `serve` takes no
   `--json`, needs no settings. SIGHUP unhandled. Signal deadlock safety untested.
 ## Decisions
+- T047/T048: owner entries carry `detail.actor` (`CommitContext.actor`). Intake's audit role
+  is `intake`; default script `medium_plan`. `attention list` hides acknowledged notices. A
+  second ack is refused; refused acks are not audited. Text output escapes stored text.
 - T042: one slot, newest wins. An older action is never sent once a newer one that is not
   cancelled exists; it ends `cancelled`, and its failure then is not counted. Edited FR-009,
   FR-010, `data-model.md`, R5, `ports.md`, T042 text. `ActionHandler.slot` is new.
@@ -24,15 +27,13 @@
 - T041: comments go only to the run's item. Marker: first line, hash of run, work item, slot.
   Notice slots get `notice/`; steps may not use it. The 10 s limit covers each request.
 ## Carry forward
-- Partial: T020 (left: kill/resume, list, show). Before T078: D-001, D-002.
+- Partial: T020 (left: kill/resume, show; `run list` is tested on a bad format).
+- Before T078: D-001, D-002. T072: add `show` to the `run` group made in `cli/runs.py`.
 - T028: failpoints `dispatch.before_apply`, `dispatch.after_apply`. T055: the dispatcher has no
   switch watchdog yet. An error other than `DeliveryError` restarts it and counts no failure.
-- T047: default script; pass `release_declarations()` to intake. Old lab database: rerun
-  `db init`. T047: call `audit.anchor.recover` at start, as the worker does (R7).
-- T047/T048: import from `cli/common.py`, never `cli/main.py`; add `register` to
-  `REGISTRATIONS`. T054: if a supervisor dies (force kill, SIGHUP), only `kill on` can clean
-  up (reuse `kill_group`). Format 2: `commit.py` saves the new version.
-- Parallel tests fail: concurrent `db init` runs alter the same roles. Speed gain unmeasured.
+- Old lab database: rerun `db init`. CLI modules import `cli/common.py`, never `main.py`;
+  writers use `writing` or `as_owner`. T054: if a supervisor dies (force kill, SIGHUP), only
+  `kill on` can clean up (reuse `kill_group`). Format 2: `commit.py` saves the new version.
 - Outdated, unchanged: contracts "Step" (`StepResult` in `core/types.py`, 3 more fields),
-  `quickstart.md` ("none exist yet"; `cp` overwrites env files), `plan.md` ("to be created",
-  old branch), `specs/README.md`, `tasks.md` ("if ... a Git repository"), runner token.
+  `quickstart.md` ("none exist yet"; `cp` overwrites env files; manual run not done),
+  `plan.md` ("to be created", old branch), `specs/README.md`, `tasks.md` ("if ... a Git repository"), runner token.

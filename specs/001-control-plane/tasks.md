@@ -56,7 +56,7 @@ unfinished task in the same group.
 - [X] T024 [P] [US1] Write `tests/integration/test_blockers.py`: every row of data-model.md "run_blocker"; `two_blockers` (timeout plus set-aside action, in both clearing orders) stays `parked` until both clear; a decision made meanwhile is applied on leaving; `run resume` refusals; stop clears all (FR-010, FR-011, FR-012)
 - [X] T025 [P] [US1] Write `tests/integration/test_step_runner.py`: runner environment and working directory hold no credential or state path; owner, write, unknown and malformed requests are refused (the step-process refusals for FR-001, FR-014 and FR-017); invalid results rejected; no child works before its start signal; one registry file per entry, written atomically, safe under concurrent writers and a frozen writer; entries record start times; when an executor is killed, the supervisor kills its leftover runners, including a hung one, then restarts it (FR-025, FR-022)
 - [X] T026 [P] [US1] Write `tests/integration/test_step_failures.py` (names include `step_failure`): every row of contracts/ports.md "Step failures" that needs no model gateway; crash, hang and invalid output park after 3 and the next run proceeds; executor deaths add no failure; 10 starts without outcome park; a crash between third failure and parking adds no attempt; `run resume` resets (FR-026)
-- [ ] T027 [P] [US1] Write `tests/integration/test_cli_runs.py`: intake, run list showing pending gate, full fingerprint and blockers, stop, retry, resume, approve, reject, action list and retry, attention list and ack, exit codes; intake sets `release_enabled` from the script (contracts/cli.md)
+- [X] T027 [P] [US1] Write `tests/integration/test_cli_runs.py`: intake, run list showing pending gate, full fingerprint and blockers, stop, retry, resume, approve, reject, action list and retry, attention list and ack, exit codes; intake sets `release_enabled` from the script (contracts/cli.md)
 - [ ] T028 [P] [US1] Write `tests/drills/test_random_kills.py`: 100 seeded SIGKILLs of the worker executor and a separate 100 of the dispatcher executor, at random times and named failpoints, seed printed; 0 lost runs, 0 duplicate effects (SC-001)
 
 ### Implementation
@@ -79,8 +79,8 @@ unfinished task in the same group.
 - [X] T044 [US1] Create `src/aisdlc/approvals/timers.py` and call it from the dispatcher tick: reminder and timeout blocker using the injected clock, also for already parked runs, overdue steps in order after a pause (data-model.md `approval.reminded_at`, `approval.timed_out_at`)
 - [X] T045 [US1] Create `src/aisdlc/core/owner_actions.py`: stop (cancels actions per research.md R11, clears blockers, closes job), retry (data-model.md `run.retry_of`), resume (resets step attempts), action retry, with the unsupported-format refusals
 - [X] T046 [P] [US1] Create `src/aisdlc/cli/processes.py`: `worker`, `dispatcher`, `fake-tracker serve`
-- [ ] T047 [P] [US1] Create `src/aisdlc/cli/runs.py`: `intake submit`, `run list|stop|retry|resume`, `approve`, `reject`, `action list|retry`
-- [ ] T048 [P] [US1] Create `src/aisdlc/cli/attention.py`: `attention list|ack`
+- [X] T047 [P] [US1] Create `src/aisdlc/cli/runs.py`: `intake submit`, `run list|stop|retry|resume`, `approve`, `reject`, `action list|retry`
+- [X] T048 [P] [US1] Create `src/aisdlc/cli/attention.py`: `attention list|ack`
 
 **Checkpoint**: T018 to T028 pass; quickstart.md "Run it by hand" works.
 
