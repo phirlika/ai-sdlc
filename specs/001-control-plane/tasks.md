@@ -62,7 +62,7 @@ unfinished task in the same group.
 ### Implementation
 
 - [X] T029 [P] [US1] Create `src/aisdlc/graph/step.py` (`StepContext`, `StepResult` per contracts/ports.md "Step") and `src/aisdlc/graph/versions.py` (checks and migrations for data-model.md `run.format_version` and checkpoint state)
-- [ ] T030 [P] [US1] Create `src/aisdlc/fakes/tracker_service.py`: separate HTTP process with on-disk store and `--down`, `--slow`, `--drop-reply` (contracts/ports.md "Fake tracker")
+- [X] T030 [P] [US1] Create `src/aisdlc/fakes/tracker_service.py`: separate HTTP process with on-disk store and `--down`, `--slow`, `--drop-reply` (contracts/ports.md "Fake tracker")
 - [X] T031 [US1] Create `src/aisdlc/core/blockers.py`: raise and clear rules, leave `parked` only when none remain, queue the follow-on job (data-model.md `run_blocker.kind`, `run_blocker.cleared_at`)
 - [X] T032 [US1] Create `src/aisdlc/notices/service.py`: local notice plus `notice_comment` action, deduplicated by data-model.md `notice.cause_key`; failed comment only sets `notice.comment_status` (FR-024)
 - [X] T033 [US1] Create `src/aisdlc/safety/registry.py` and `src/aisdlc/safety/supervisor.py`: one-file-per-entry registry with atomic writes and start signal, and executor restart (contracts/ports.md "Processes and supervision")
